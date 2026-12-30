@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI PDF 自動刷題系統 (雲端題庫版)</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Microsoft JhengHei", sans-serif;
+            background-color: #f4f7f6;
+            color: #333;
+            max-width: 850px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        .header-box, .quiz-card, .auth-box, .cloud-box {
+            background: #fff;
+            padding: 24px;
+            border-radius: 10px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            margin-bottom: 20px;
+        }
+        h1 { margin-top: 0; color: #2c3e50; font-size: 24px; }
+        h2 { margin-top: 0; color: #2c3e50; font-size: 18px; }
+        
+        .auth-box {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+            padding: 16px 24px;
+        }
+        .user-profile {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .user-avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            object-fit: cover;
+            border: 2px solid #3498db;
+        }
+        .google-btn {
+            width: auto;
+            background-color: #4285F4;
+            color: white;
+            border: none;
+            padding: 10px 18px;
+            border-radius: 6px;
+            font-size: 15px;
+            font-weight: bold;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .google-btn:hover { background-color: #357ae8; }
+        .logout-btn {
+            width: auto;
+            background-color: #95a5a6;
+            color: white;
+            border: none;
+            padding: 8px 14px;
+            border-radius: 6px;
+            font-size: 14px;
+            cursor: pointer;
+        }
+        .logout-btn:hover { background-color: #7f8c8d; }
+
+        .cloud-box {
+            display: none;
+            border-top: 4px solid #3498db;
+        }
+        .history-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-top: 12px;
+            max-height: 260px;
+            overflow-y: auto;
+        }
+        .history-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 15px;
+            background: #f8f9fa;
+            border: 1px solid #e1e4e8;
+            border-radius: 6px;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .history-meta {
+            font-size: 13px;
+            color: #666;
+            margin-top: 4px;
+        }
+        .history-actions {
+            display: flex;
+            gap: 8px;
+        }
+        .btn-sm {
+            padding: 6px 12px;
+            border: none;
+            border-radius: 4px;
+            font-size: 13px;
+            font-weight: bold;
+            cursor: pointer;
+            color: white;
+        }
+        .btn-load { background-color: #27ae60; }
+        .btn-load:hover { background-color: #219150; }
+        .btn-del { background-color: #e74c3c; }
+        .btn-del:hover { background-color: #c0392b; }
+
+        .grid-row {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 15px;
+        }
+        @media (max-width: 600px) {
+            .grid-row { grid-template-columns: 1fr; }
+        }
+        .input-group { margin-bottom: 15px; }
+        label { display: block; font-weight: bold; margin-bottom: 6px; color: #34495e; }
+        input[type="password"], input[type="file"], input[type="number"], button.primary-btn {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            box-sizing: border-box;
+            font-size: 16px;
+        }
+        .hint-text {
+            font-size: 13px;
+            color: #7f8c8d;
+            margin-top: 5px;
+        }
+        button.primary-btn {
+            background-color: #3498db;
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+            margin-top: 5px;
+            transition: background-color 0.2s;
+        }
+        button.primary-btn:hover { background-color: #2980b9; }
+        button.primary-btn:disabled { background-color: #95a5a6; cursor: not-allowed; }
+
+        .stats-bar {
+            display: none;
+            position: sticky;
+            top: 10px;
+            z-index: 100;
+            background: #2c3e50;
+            color: white;
+            padding: 15px 20px;
+            border-radius: 10px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            margin-bottom: 20px;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .stats-info {
+            display: flex;
+            gap: 18px;
+            font-size: 16px;
+            font-weight: bold;
+            flex-wrap: wrap;
+        }
+        .stats-info span.correct-text { color: #2ecc71; }
+        .stats-info span.wrong-text { color: #e74c3c; }
+        .stats-info span.score-text { color: #f1c40f; }
+
+        .bar-actions {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .filter-btn, .save-cloud-btn {
+            width: auto;
+            padding: 8px 14px;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: bold;
+        }
+        .filter-btn { background-color: #e67e22; }
+        .filter-btn:hover { background-color: #d35400; }
+        .filter-btn.active { background-color: #27ae60; }
+        .save-cloud-btn { background-color: #3498db; }
+        .save-cloud-btn:hover { background-color: #2980b9; }
+        .save-cloud-btn:disabled { background-color: #7f8c8d; cursor: default; }
+        
+        .q-header {
+            font-size: 14px;
+            color: #3498db;
+            font-weight: bold;
+            margin-bottom: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .status-badge {
+            padding: 3px 10px;
+            border-radius: 4px;
+            font-size: 12px;
+            color: white;
+        }
+        .badge-correct { background-color: #28a745; }
+        .badge-wrong { background-color: #dc3545; }
+
+        .q-title {
+            font-size: 18px;
+            font-weight: bold;
+            margin-bottom: 16px;
+            line-height: 1.5;
+            color: #2c3e50;
+        }
+        .option-btn {
+            display: block;
+            width: 100%;
+            text-align: left;
+            padding: 12px 15px;
+            margin-bottom: 10px;
+            background-color: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: all 0.2s;
+            color: #333;
+        }
+        .option-btn:hover:not(:disabled) { background-color: #e9ecef; border-color: #adb5bd; }
+        .option-btn:disabled { cursor: default; }
+        .option-btn.correct {
+            background-color: #d4edda !important;
+            border-color: #28a745 !important;
+            color: #155724;
+            font-weight: bold;
+        }
+        .option-btn.wrong {
+            background-color: #f8d7da !important;
+            border-color: #dc3545 !important;
+            color: #721c24;
+        }
+        .explanation-box {
+            display: none;
+            margin-top: 15px;
+            padding: 14px;
+            background-color: #eef5f9;
+            border-left: 4px solid #3498db;
+            border-radius: 4px;
+            font-size: 15px;
+            line-height: 1.6;
+            color: #2c3e50;
+        }
+        #status {
+            margin-top: 12px;
+            font-weight: bold;
+            color: #e67e22;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="auth-box">
+        <div id="loggedOutView">
+            <strong>👤 訪客模式（免登入即可刷題）</strong>
+            <div class="hint-text">登入 Google 帳號可將生成的題庫自動備份至雲端，跨裝置隨時複習</div>
+        </div>
+        <div id="loggedInView" class="user-profile" style="display: none;">
+            <img id="userAvatar" class="user-avatar" src="" alt="頭像">
+            <div>
+                <div id="userName" style="font-weight: bold; color: #2c3e50;"></div>
+                <div id="userEmail" style="font-size: 13px; color: #7f8c8d;">☁️ 雲端同步已開啟</div>
+            </div>
+        </div>
+        <div>
+            <button id="loginBtn" class="google-btn">🔐 Google 登入開啟雲端備份</button>
+            <button id="logoutBtn" class="logout-btn" style="display: none;">登出</button>
+        </div>
+    </div>
+
+    <div id="cloudBox" class="cloud-box">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+            <h2>☁️ 我的雲端題庫紀錄</h2>
+            <button id="refreshCloudBtn" class="btn-sm" style="background: #3498db;">🔄 重新整理</button>
+        </div>
+        <div id="historyList" class="history-list">
+            <div class="hint-text">載入雲端題庫中...</div>
+        </div>
+    </div>
+
+    <div id="mainApp">
+        <div class="header-box">
+            <h1>📚 PDF 自動生成刷題系統</h1>
+            <div class="input-group">
+                <label for="apiKey">1. 輸入 Gemini API Key：</label>
+                <input type="password" id="apiKey" placeholder="貼上你的 AIzaSy... 金鑰">
+            </div>
+            <div class="grid-row">
+                <div class="input-group">
+                    <label for="pdfFile">2. 上傳 PDF 講義 / 題庫：</label>
+                    <input type="file" id="pdfFile" accept="application/pdf">
+                </div>
+                <div class="input-group">
+                    <label for="questionCount">3. 出題數量（留空 = PDF 有幾題出幾題）：</label>
+                    <input type="number" id="questionCount" min="1" placeholder="留空則全部提取/出題">
+                    <div class="hint-text">填數字可指定題數；留空不填則依 PDF 實際內容數量全出</div>
+                </div>
+            </div>
+            <button id="generateBtn" class="primary-btn">🚀 讀取 PDF 並生成題庫</button>
+            <div id="status"></div>
+        </div>
+
+        <div id="statsBar" class="stats-bar">
+            <div class="stats-info">
+                <div>進度：<span id="statAnswered">0</span> / <span id="statTotal">0</span></div>
+                <div>答對：<span id="statCorrect" class="correct-text">0</span></div>
+                <div>答錯：<span id="statWrong" class="wrong-text">0</span></div>
+                <div>得分：<span id="statScore" class="score-text">0</span> 分</div>
+            </div>
+            <div class="bar-actions">
+                <button id="saveCloudBtn" class="save-cloud-btn" style="display: none;">☁️ 儲存題庫到雲端</button>
+                <button id="filterWrongBtn" class="filter-btn">🔍 只看錯題 (0)</button>
+            </div>
+        </div>
+
+        <div id="quizContainer"></div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+        import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+        import { getFirestore, collection, addDoc, getDocs, deleteDoc, doc, query, where, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyCa71E0kxMlKBAwleKXoA0X5fSyQUxKJss",
+            authDomain: "project-8291565573156407692.firebaseapp.com",
+            projectId: "project-8291565573156407692",
+            storageBucket: "project-8291565573156407692.firebasestorage.app",
+            messagingSenderId: "67913295024",
+            appId: "1:67913295024:web:af18eb5220bff9a3698775",
+            measurementId: "G-XK2NHETPY0"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const provider = new GoogleAuthProvider();
+
+        let currentUser = null;
+        let currentQuestions = [];
+        let currentFileName = "未命名題庫";
+        let isSavedToCloud = false;
+
+        onAuthStateChanged(auth, async (user) => {
+            currentUser = user;
+            const saveBtn = document.getElementById('saveCloudBtn');
+
+            if (user) {
+                document.getElementById('loggedOutView').style.display = 'none';
+                document.getElementById('loggedInView').style.display = 'flex';
+                document.getElementById('loginBtn').style.display = 'none';
+                document.getElementById('logoutBtn').style.display = 'inline-block';
+                document.getElementById('cloudBox').style.display = 'block';
+
+                document.getElementById('userAvatar').src = user.photoURL || 'https://via.placeholder.com/40';
+                document.getElementById('userName').innerText = user.displayName || '使用者';
+                
+                if (currentQuestions.length > 0) {
+                    saveBtn.style.display = 'inline-block';
+                }
+                await loadCloudQuizzes();
+            } else {
+                document.getElementById('loggedOutView').style.display = 'block';
+                document.getElementById('loggedInView').style.display = 'none';
+                document.getElementById('loginBtn').style.display = 'inline-flex';
+                document.getElementById('logoutBtn').style.display = 'none';
+                document.getElementById('cloudBox').style.display = 'none';
+                saveBtn.style.display = 'none';
+            }
+        });
+
+        document.getElementById('loginBtn').addEventListener('click', async () => {
+            try {
+                await signInWithPopup(auth, provider);
+            } catch (error) {
+                alert("Google 登入失敗：" + error.message);
+            }
+        });
+
+        document.getElementById('logoutBtn').addEventListener('click', async () => {
+            await signOut(auth);
+        });
+
+        async function saveQuizToCloud(autoSave = false) {
+            if (!currentUser || currentQuestions.length === 0) return;
+            const saveBtn = document.getElementById('saveCloudBtn');
+            saveBtn.disabled = true;
+            saveBtn.innerText = "⏳ 儲存中...";
+
+            try {
+                await addDoc(collection(db, "quizzes"), {
+                    uid: currentUser.uid,
+                    title: currentFileName,
+                    questionCount: currentQuestions.length,
+                    questions: currentQuestions,
+                    createdAt: serverTimestamp()
+                });
+                isSavedToCloud = true;
+                saveBtn.innerText = "✅ 已存至雲端";
+                await loadCloudQuizzes();
+                if (!autoSave) {
+                    alert("題庫已成功儲存至你的 Google 雲端帳號！");
+                }
+            } catch (error) {
+                saveBtn.disabled = false;
+                saveBtn.innerText = "☁️ 儲存題庫到雲端";
+                console.error("Firestore 儲存失敗：", error);
+                if (!autoSave) {
+                    alert("雲端儲存失敗，請確認 Firebase Firestore 資料庫與權限規則已建立：" + error.message);
+                }
+            }
+        }
+
+        document.getElementById('saveCloudBtn').addEventListener('click', () => saveQuizToCloud(false));
+        document.getElementById('refreshCloudBtn').addEventListener('click', loadCloudQuizzes);
+
+        async function loadCloudQuizzes() {
+            if (!currentUser) return;
+            const listDiv = document.getElementById('historyList');
+            listDiv.innerHTML = '<div class="hint-text">讀取雲端紀錄中...</div>';
+
+            try {
+                const q = query(
+                    collection(db, "quizzes"),
+                    where("uid", "==", currentUser.uid)
+                );
+                const snapshot = await getDocs(q);
+
+                if (snapshot.empty) {
+                    listDiv.innerHTML = '<div class="hint-text">目前雲端還沒有儲存任何題庫。生成題目後會自動備份在這裡！</div>';
+                    return;
+                }
+
+                const docsData = [];
+                snapshot.forEach(docSnap => {
+                    docsData.push({ id: docSnap.id, ...docSnap.data() });
+                });
+                docsData.sort((a, b) => {
+                    const tA = a.createdAt ? a.createdAt.seconds : 0;
+                    const tB = b.createdAt ? b.createdAt.seconds : 0;
+                    return tB - tA;
+                });
+
+                listDiv.innerHTML = "";
+                docsData.forEach(item => {
+                    const row = document.createElement('div');
+                    row.className = 'history-item';
+
+                    const dateStr = item.createdAt
+                        ? new Date(item.createdAt.seconds * 1000).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+                        : '剛剛';
+
+                    const info = document.createElement('div');
+                    info.innerHTML = `<strong>📄 ${item.title}</strong><div class="history-meta">共 ${item.questionCount} 題 ｜ 建立時間：${dateStr}</div>`;
+
+                    const actions = document.createElement('div');
+                    actions.className = 'history-actions';
+
+                    const loadBtn = document.createElement('button');
+                    loadBtn.className = 'btn-sm btn-load';
+                    loadBtn.innerText = '▶️ 載入刷題';
+                    loadBtn.onclick = () => {
+                        currentQuestions = item.questions;
+                        currentFileName = item.title;
+                        isSavedToCloud = true;
+                        initStats(currentQuestions.length);
+                        renderQuiz(currentQuestions);
+                        const saveBtn = document.getElementById('saveCloudBtn');
+                        saveBtn.style.display = 'inline-block';
+                        saveBtn.disabled = true;
+                        saveBtn.innerText = "✅ 已存至雲端";
+                        document.getElementById('status').innerText = `✅ 已從雲端載入「${item.title}」（共 ${currentQuestions.length} 題）：`;
+                    };
+
+                    const delBtn = document.createElement('button');
+                    delBtn.className = 'btn-sm btn-del';
+                    delBtn.innerText = '🗑️ 刪除';
+                    delBtn.onclick = async () => {
+                        if (confirm(`確定要從雲端刪除「${item.title}」嗎？`)) {
+                            await deleteDoc(doc(db, "quizzes", item.id));
+                            await loadCloudQuizzes();
+                        }
+                    };
+
+                    actions.appendChild(loadBtn);
+                    actions.appendChild(delBtn);
+                    row.appendChild(info);
+                    row.appendChild(actions);
+                    listDiv.appendChild(row);
+                });
+            } catch (error) {
+                listDiv.innerHTML = `<div class="hint-text" style="color:#e74c3c;">讀取失敗：${error.message}（請確認已在 Firebase 後台建立 Firestore Database）</div>`;
+            }
+        }
+
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+        let stats = { total: 0, answered: 0, correct: 0, wrong: 0 };
+        let showOnlyWrong = false;
+
+        async function extractTextFromPDF(file) {
+            const arrayBuffer = await file.arrayBuffer();
+            const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+            let fullText = "";
+            const maxPages = Math.min(pdf.numPages, 100);
+            for (let i = 1; i <= maxPages; i++) {
+                const page = await pdf.getPage(i);
+                const textContent = await page.getTextContent();
+                const pageText = textContent.items.map(item => item.str).join(" ");
+                fullText += pageText + "\n";
+            }
+            return fullText;
+        }
+
+        document.getElementById('generateBtn').addEventListener('click', async () => {
+            const apiKey = document.getElementById('apiKey').value.trim();
+            const fileInput = document.getElementById('pdfFile');
+            const qCountRaw = document.getElementById('questionCount').value.trim();
+            const statusDiv = document.getElementById('status');
+            const generateBtn = document.getElementById('generateBtn');
+            const quizContainer = document.getElementById('quizContainer');
+            const statsBar = document.getElementById('statsBar');
+
+            if (!apiKey) {
+                alert("請先輸入 Gemini API Key！");
+                return;
+            }
+            if (fileInput.files.length === 0) {
+                alert("請先選擇一個 PDF 檔案！");
+                return;
+            }
+
+            let targetCount = null;
+            if (qCountRaw !== "") {
+                targetCount = parseInt(qCountRaw, 10);
+                if (isNaN(targetCount) || targetCount < 1) {
+                    alert("出題數量請輸入大於 0 的數字，或直接留空！");
+                    return;
+                }
+            }
+
+            const file = fileInput.files[0];
+            currentFileName = file.name.replace(/\.pdf$/i, "");
+            generateBtn.disabled = true;
+            quizContainer.innerHTML = "";
+            statsBar.style.display = "none";
+            statusDiv.innerText = "⏳ 正在讀取 PDF 內容...";
+
+            try {
+                const pdfText = await extractTextFromPDF(file);
+                if (pdfText.trim().length < 30) {
+                    throw new Error("PDF 內讀取不到足夠的文字（可能是純圖片掃描檔）。");
+                }
+
+                const countInstruction = targetCount !== null
+                    ? `設計或提取最多 ${targetCount} 題單選題 (A-D)。如果 PDF 內原本就是考題且總題數少於 ${targetCount} 題，請依實際有的題數全部提取即可，不要硬湊重複題目。`
+                    : `完整處理 PDF 內的內容：如果 PDF 裡面本身就包含選擇題/考古題，請「有幾題就全部提取幾題」，一題不漏；如果 PDF 是純講義文章，請根據內容重點份量自動決定最適合的題數（有多少重點出多少題）。`;
+
+                statusDiv.innerText = targetCount !== null
+                    ? `🤖 正在處理 PDF 並生成 ${targetCount} 題測驗中...`
+                    : `🤖 正在掃描整份 PDF 並依實際題量生成題庫中...`;
+
+                const prompt = `你是一位專業老師與題庫整理專家。請根據以下 PDF 內容，${countInstruction} 請務必只回傳純 JSON 陣列，不要包含 \`\`\`json 或任何其他說明文字。
+JSON 格式範例如下：
+[
+  {
+    "id": 1,
+    "topic": "主題名稱",
+    "question": "題目敘述",
+    "options": ["A. 選項一", "B. 選項二", "C. 選項三", "D. 選項四"],
+    "answer": "A",
+    "explanation": "詳細解析"
+  }
+]
+
+PDF 內容：
+${pdfText.substring(0, 100000)}`;
+
+                const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: prompt }] }],
+                        generationConfig: { responseMimeType: "application/json" }
+                    })
+                });
+
+                const data = await response.json();
+                if (data.error) throw new Error(data.error.message);
+
+                const rawJsonText = data.candidates[0].content.parts[0].text;
+                const questions = JSON.parse(rawJsonText);
+
+                if (!Array.isArray(questions) || questions.length === 0) {
+                    throw new Error("無法從此 PDF 生成有效題目，請確認檔案內容。");
+                }
+
+                currentQuestions = questions;
+                isSavedToCloud = false;
+
+                initStats(questions.length);
+                renderQuiz(questions);
+
+                const saveBtn = document.getElementById('saveCloudBtn');
+                if (currentUser) {
+                    saveBtn.style.display = 'inline-block';
+                    saveBtn.disabled = false;
+                    saveBtn.innerText = "☁️ 儲存題庫到雲端";
+                    await saveQuizToCloud(true);
+                    statusDiv.innerText = `✅ 題庫生成完畢（共 ${questions.length} 題），已自動備份至你的雲端帳號！`;
+                } else {
+                    saveBtn.style.display = 'none';
+                    statusDiv.innerText = `✅ 題庫生成完畢！共載入 ${questions.length} 題（登入 Google 帳號可將題庫存至雲端）：`;
+                }
+
+            } catch (error) {
+                statusDiv.innerText = "❌ 發生錯誤：" + error.message;
+            } finally {
+                generateBtn.disabled = false;
+            }
+        });
+
+        function initStats(totalQuestions) {
+            stats = { total: totalQuestions, answered: 0, correct: 0, wrong: 0 };
+            showOnlyWrong = false;
+            const filterBtn = document.getElementById('filterWrongBtn');
+            filterBtn.classList.remove('active');
+            filterBtn.innerText = "🔍 只看錯題 (0)";
+            updateStatsUI();
+            document.getElementById('statsBar').style.display = "flex";
+        }
+
+        function updateStatsUI() {
+            document.getElementById('statTotal').innerText = stats.total;
+            document.getElementById('statAnswered').innerText = stats.answered;
+            document.getElementById('statCorrect').innerText = stats.correct;
+            document.getElementById('statWrong').innerText = stats.wrong;
+
+            const score = stats.total > 0 ? Math.round((stats.correct / stats.total) * 100) : 0;
+            document.getElementById('statScore').innerText = score;
+
+            const filterBtn = document.getElementById('filterWrongBtn');
+            filterBtn.innerText = showOnlyWrong ? `📋 顯示全部題目 (${stats.total})` : `🔍 只看錯題 (${stats.wrong})`;
+        }
+
+        document.getElementById('filterWrongBtn').addEventListener('click', () => {
+            if (!showOnlyWrong && stats.wrong === 0) {
+                alert("目前還沒有答錯的題目喔！");
+                return;
+            }
+            showOnlyWrong = !showOnlyWrong;
+            const filterBtn = document.getElementById('filterWrongBtn');
+            filterBtn.classList.toggle('active', showOnlyWrong);
+            updateStatsUI();
+
+            document.querySelectorAll('.quiz-card').forEach(card => {
+                card.style.display = (showOnlyWrong && card.dataset.status !== 'wrong') ? 'none' : 'block';
+            });
+        });
+
+        function renderQuiz(questions) {
+            const container = document.getElementById('quizContainer');
+            container.innerHTML = "";
+            questions.forEach((q, idx) => {
+                const card = document.createElement('div');
+                card.className = 'quiz-card';
+                card.dataset.status = 'unanswered';
+
+                const header = document.createElement('div');
+                header.className = 'q-header';
+
+                const topicSpan = document.createElement('span');
+                topicSpan.innerText = `第 ${q.id || (idx + 1)} 題 ｜ 主題：${q.topic}`;
+
+                const badgeSpan = document.createElement('span');
+                badgeSpan.className = 'status-badge';
+
+                header.appendChild(topicSpan);
+                header.appendChild(badgeSpan);
+
+                const title = document.createElement('div');
+                title.className = 'q-title';
+                title.innerText = q.question;
+
+                card.appendChild(header);
+                card.appendChild(title);
+
+                const expBox = document.createElement('div');
+                expBox.className = 'explanation-box';
+                expBox.innerHTML = `<strong>正確答案：${q.answer}</strong><br>💡 解析：${q.explanation}`;
+
+                const optionButtons = [];
+                q.options.forEach((optText) => {
+                    const btn = document.createElement('button');
+                    btn.className = 'option-btn';
+                    btn.innerText = optText;
+                    const optLetter = optText.trim().charAt(0).toUpperCase();
+
+                    btn.onclick = function() {
+                        optionButtons.forEach(b => b.disabled = true);
+                        stats.answered++;
+
+                        if (optLetter === q.answer.toUpperCase()) {
+                            btn.classList.add('correct');
+                            card.dataset.status = 'correct';
+                            badgeSpan.innerText = "答對";
+                            badgeSpan.classList.add('badge-correct');
+                            stats.correct++;
+                        } else {
+                            btn.classList.add('wrong');
+                            card.dataset.status = 'wrong';
+                            badgeSpan.innerText = "答錯";
+                            badgeSpan.classList.add('badge-wrong');
+                            stats.wrong++;
+
+                            optionButtons.forEach(b => {
+                                if (b.innerText.trim().charAt(0).toUpperCase() === q.answer.toUpperCase()) {
+                                    b.classList.add('correct');
+                                }
+                            });
+                        }
+                        updateStatsUI();
+                        expBox.style.display = 'block';
+                    };
+
+                    optionButtons.push(btn);
+                    card.appendChild(btn);
+                });
+
+                card.appendChild(expBox);
+                container.appendChild(card);
+            });
+        }
+    </script>
+</body>
+</html>
